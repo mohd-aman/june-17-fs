@@ -42,7 +42,7 @@ const getAllMovies = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: "Movies fetched successfully",
+      message: "All Movies fetched successfully",
       data: movies,
     });
   } catch (err) {
