@@ -1,0 +1,30 @@
+services:
+  api:
+    build: ./backend
+    init: true
+    ports: 
+      - "3000:3000"
+    env_file: ./backend/.env
+    environment:
+      MONGO_URI: mongodb://mongo:27017/vybe
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+  mongo:
+    image: mongo:8
+    attach: false
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:8-alpine
+    attach: false
+
+volumes:
+  mongo-data:

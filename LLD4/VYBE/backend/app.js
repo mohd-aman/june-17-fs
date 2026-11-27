@@ -1,16 +1,16 @@
 const express = require("express");
-const helmet = require("helmet")
+const helmet = require("helmet");
+const morgan = require("morgan");
 const cors = require("cors");
-const authRouter = require('./routes/authRoutes');
-const movieRouter = require('./routes/movieRoutes');
-const theatreRouter = require('./routes/theatreRoutes');
+const authRouter = require("./routes/authRoutes");
+const movieRouter = require("./routes/movieRoutes");
+const theatreRouter = require("./routes/theatreRoutes");
 const showRouter = require("./routes/showRoutes");
 const adminRouter = require("./routes/adminRoutes");
 const bookingrouter = require("./routes/bookingRoutes");
 const aiRouter = require("./routes/aiRoutes");
-const paymentRouter = require("./routes/paymentRoutes")
+const paymentRouter = require("./routes/paymentRoutes");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
-
 
 const app = express();
 
@@ -20,7 +20,7 @@ app.set("trust proxy", 1);
 app.use(
   cors({
     origin: process.env.CLIENT_URL || "http://localhost:5173",
-  })
+  }),
 );
 
 //Apply this middleware to every incoming request,
@@ -32,27 +32,26 @@ app.use(
 app.use(helmet());
 app.use(express.json());
 
-app.use((req, res, next) => {
-  console.log(`${req.method} ${req.url} - ${new Date().toISOString()}`);
-  next();
-});
+if (process.env.NODE_ENV !== "test") {
+  app.use(morgan(":method :url :status :response-time ms"));
+}
 
 //health check
-app.get("/health",(req, res) => {
+app.get("/health", (req, res) => {
   res.status(200).json({
     success: true,
     message: "Server is Healthy",
   });
 });
 
-app.use("/api/auth",authRouter);
-app.use("/api/admin",adminRouter);
-app.use("/api/bookings",bookingrouter);
-app.use("/api/ai",aiRouter);
-app.use("/api/payments",paymentRouter);
-app.use("/movies",movieRouter);
-app.use("/theatres",theatreRouter)
-app.use("/shows",showRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/admin", adminRouter);
+app.use("/api/bookings", bookingrouter);
+app.use("/api/ai", aiRouter);
+app.use("/api/payments", paymentRouter);
+app.use("/movies", movieRouter);
+app.use("/theatres", theatreRouter);
+app.use("/shows", showRouter);
 
 app.use(notFound);
 app.use(errorHandler);
