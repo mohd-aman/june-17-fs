@@ -2,7 +2,9 @@ require("dotenv").config();
 const { createClient } = require("redis");
 
 const redisClient = process.env.REDIS_URL
-  ? createClient(process.env.REDIS_URL)
+  ? createClient({
+      url: process.env.REDIS_URL,
+    })
   : null;
 
 if (redisClient) {
