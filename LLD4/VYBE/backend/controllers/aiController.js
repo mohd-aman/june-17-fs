@@ -2,8 +2,14 @@ const Groq = require("groq-sdk/index.js");
 const Show = require("../models/showModel");
 const Movie = require("../models/movieModel");
 const Booking = require("../models/bookingModel");
+const { parseFilters, excapeRegex } = require("../utils/searchFilters");
+const aiSearchFilterPrompt = require("../utils/systemPrompt");
 
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const groq = new Groq({
+  apiKey: process.env.GROQ_API_KEY,
+  timeout: 5000,
+  maxRetries: 1,
+});
 
 const searchShows = async (req, res) => {
   try {
@@ -15,86 +21,36 @@ const searchShows = async (req, res) => {
       });
     }
     const chatResponse = await groq.chat.completions.create({
-      model: "openai/gpt-oss-120b",
+      model: process.env.GROQ_MODEL,
+      response_format: { type: "json_object" },
       messages: [
         {
           role: "system",
-          content: `You are an AI-powered MongoDB filter generator for a Movie Booking Platform.
-
-Your task is to convert natural-language user queries into valid MongoDB filters for the Show collection.
-
-Show Schema
-movie: ObjectId (ref: Movie)
-theatre: ObjectId (ref: Theatre)
-date: Date
-time: String (HH:mm format)
-totalSeats: Number
-availableSeats: Number
-ticketPrice: Number
-isActive: Boolean
-Related Schemas
-
-Movie:
-
-title
-genre
-language
-rating
-releaseDate
-
-Theatre:
-
-name
-address
-isActive
-Instructions
-Always include isActive: true in every generated Show filter.
-Understand queries involving movie names, genres, languages, theatre names, dates, times, available seats, and ticket prices.
-Generate filters using only Show schema fields.
-For movie or theatre searches, return the required lookup criteria separately because movie and theatre are ObjectId references.
-Support date ranges using $gte and $lt.
-Support numeric conditions using $gt, $gte, $lt, and $lte.
-Maintain previous search criteria during conversational follow-ups.
-Never generate update, delete, insert, or aggregation commands.
-Never generate unsupported fields or unsafe MongoDB operators.
-Never invent ObjectIds.
-If the query has no additional criteria, return { "isActive": true }.
-Output Format
-
-Return ONLY valid JSON:
-
-{ "filter": { "isActive": true }, "movieLookup": null, "theatreLookup": null, "isValid": true, "requiresClarification": false, "clarificationMessage": null }
-
-Lookup Rules
-
-For movie searches:
-
-{ "movieLookup": { "title": "Avatar" } }
-
-For theatre searches:
-
-{ "theatreLookup": { "name": "PVR" } }
-
-For combined searches, populate both lookup objects.
-
-The backend will resolve movie and theatre lookup criteria into ObjectIds before querying Show.
-
-Important
-filter must contain only Show schema fields.
-movieLookup and theatreLookup are search criteria, NOT MongoDB Show filters.
-Always enforce isActive: true.
-Return valid JSON only, without Markdown or explanations.`,
+          content: aiSearchFilterPrompt,
         },
         { role: "user", content: query },
       ],
       temperature: 0.1,
     });
     console.log(chatResponse.choices[0].message.content.trim());
-    const aiResponse = JSON.parse(
-      chatResponse.choices[0].message.content.trim(),
-    );
+    const aiText = chatResponse.choices[0].message.content.trim();
+    let filters = parseFilters(aiText);
+    console.log(filters);
+    if (!filters) {
+      return res.status(200).json({
+        success: true,
+        message: "Could not interpret the search query. Showing all shows.",
+        data: await Show.find({ isActive: true })
+          .populate("movie", "title genre language rating poster")
+          .populate("theatre", "name address"),
+      });
+    }
 
-    const filteredShows = await Show.find(aiResponse.filter)
+    if(filters.title){
+      filters.title = {$regex:excapeRegex(filters.title),$options:"i"}
+    }
+
+    const filteredShows = await Show.find(filters)
       .populate("movie", "title genre language rating poster")
       .populate("theatre", "name address")
       .lean();
@@ -128,11 +84,10 @@ const getRecommendationsForUser = async (req, res) => {
         .sort({ rating: -1 })
         .limit(5)
         .select("title genre language rating");
-
       return res.status(200).json({
         success: true,
         message: "Here are our top-rated movies to get you started",
-        data:topMovies
+        data: topMovies,
       });
     }
 
